@@ -127,7 +127,7 @@ function view(v){$('#home').hidden=v!=='home';$('#wrap').hidden=v!=='ed';$('#phb
 function cbtn(lbl,fn){let t=0;const b=el('button',{textContent:lbl});b.onclick=()=>{if(!t){t=setTimeout(()=>{t=0;b.textContent=lbl},3000);b.textContent='Confirmer ?';return}clearTimeout(t);fn()};return b}
 async function home(){
  cur=null;view('home');const T=await all('tpl'),F=await all('fic'),h=$('#home');h.replaceChildren();
- const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',accept:'.json,.txt,application/json,text/plain',hidden:true,onchange:importUI});
+ const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',hidden:true,onchange:importUI});
  h.append(el('p',{className:'hint',textContent:'Au bureau : ajoutez vos modèles Excel. Sur site : choisissez un modèle, « Nouvelle fiche », puis remplissez. Tout fonctionne sans réseau.'}),el('div',{className:'row'},el('label',{className:'b p'},'Ajouter un modèle Excel',inp),el('button',{textContent:'Exporter',onclick:exportUI}),el('label',{className:'b'},'Importer',imp)));
  if(!T.length)h.append(el('p',{className:'hint',textContent:'Aucun modèle pour le moment.'}));
  T.sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>{
@@ -135,7 +135,7 @@ async function home(){
   card.append(el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()})));
   F.filter(f=>f.tplId===t.id).sort((a,b)=>b.ts-a.ts).forEach(f=>card.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),cbtn('✕',async()=>{await del('fic',f.id);home()}))));
   h.append(card)});
- h.append(el('p',{className:'hint',textContent:'Version 6'}));
+ h.append(el('p',{className:'hint',textContent:'Version 7'}));
 }
 async function addTpl(e){
  for(const f of e.target.files){try{const buf=await f.arrayBuffer(),w=new ExcelJS.Workbook();await w.xlsx.load(buf.slice(0));ws=w.worksheets[0];analyse();
