@@ -28,6 +28,7 @@ body.cfg td{cursor:cell;outline:1px dashed #9ca3af;outline-offset:-1px}body.cfg 
 .pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:10px}.ph img{width:100%;border-radius:8px;display:block}
 .cap{width:100%;box-sizing:border-box;font:inherit;padding:8px;margin:6px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
 #phbox{max-width:720px;margin:0 auto;padding:12px}
+#bar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;background:var(--bar);border:2px solid var(--ac);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3)}#bar span{flex:1;min-width:140px;font-size:14px}
 </style></head><body>
 <header><button id="bback" hidden>← Retour</button><h1 id="ttl">Fiches d’auto-contrôle</h1><input id="ftitle" placeholder="Nom de la fiche (ex. tronçon 3)" hidden>
 <button id="bcfg" hidden>Ajuster les zones</button><button id="bexp" class="p" hidden>Excel</button><button id="bpdf" class="p" hidden>PDF</button><button id="brst" hidden>Effacer</button></header>
@@ -40,7 +41,7 @@ const DB=new Promise((ok,ko)=>{const q=indexedDB.open('ac',1);q.onupgradeneeded=
 const rq=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
 const st=async(n,m)=>(await DB).transaction(n,m||'readonly').objectStore(n);
 const all=async n=>rq((await st(n)).getAll()),put=async(n,o)=>rq((await st(n,'readwrite')).put(o)),del=async(n,id)=>rq((await st(n,'readwrite')).delete(id));
-let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null,pend=null;
+let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null;
 const L=n=>{let s='';while(n>0){s=String.fromCharCode(65+(n-1)%26)+s;n=Math.floor((n-1)/26)}return s};
 const A=(r,c)=>L(c)+r,n2=s=>[...s].reduce((a,h)=>a*26+h.charCodeAt(0)-64,0);
 const msg=t=>{$('#msg').textContent=t||''};
@@ -126,7 +127,7 @@ function view(v){$('#home').hidden=v!=='home';$('#wrap').hidden=v!=='ed';$('#phb
 function cbtn(lbl,fn){let t=0;const b=el('button',{textContent:lbl});b.onclick=()=>{if(!t){t=setTimeout(()=>{t=0;b.textContent=lbl},3000);b.textContent='Confirmer ?';return}clearTimeout(t);fn()};return b}
 async function home(){
  cur=null;view('home');const T=await all('tpl'),F=await all('fic'),h=$('#home');h.replaceChildren();
- const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:importUI});
+ const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',accept:'.json,.txt,application/json,text/plain',hidden:true,onchange:importUI});
  h.append(el('p',{className:'hint',textContent:'Au bureau : ajoutez vos modèles Excel. Sur site : choisissez un modèle, « Nouvelle fiche », puis remplissez. Tout fonctionne sans réseau.'}),el('div',{className:'row'},el('label',{className:'b p'},'Ajouter un modèle Excel',inp),el('button',{textContent:'Exporter',onclick:exportUI}),el('label',{className:'b'},'Importer',imp)));
  if(!T.length)h.append(el('p',{className:'hint',textContent:'Aucun modèle pour le moment.'}));
  T.sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>{
@@ -156,7 +157,7 @@ async function exportUI(){
  pick('Exporter : cochez ce que vous voulez envoyer',{tpl:T,fic:F},'Exporter la sélection',async(ts,fs)=>{
   const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf)})),fi=F.filter(f=>fs.includes(f.id));
   if(!tp.length){msg('Rien de sélectionné.');return}
-  await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'application/json'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')})}
+  await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'text/plain'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')})}
 async function importUI(e){
  const f=e.target.files[0];e.target.value='';if(!f)return;let d;
  try{d=JSON.parse(await f.text());if(d.app!=='ac'||!d.tpl||!d.fic)throw 0}catch(x){msg('Fichier de sauvegarde non reconnu.');return}
@@ -189,11 +190,12 @@ $('#bcfg').onclick=()=>{cfg=!cfg;document.body.classList.toggle('cfg',cfg);$('#b
 $('#brst').onclick=function(){const b=this;if(b.dataset.t){clearTimeout(+b.dataset.t);delete b.dataset.t;b.textContent='Effacer';vals={};sv();render();return}
  b.textContent='Confirmer ?';b.dataset.t=setTimeout(()=>{delete b.dataset.t;b.textContent='Effacer'},3000)};
 const nom=ext=>((cur.title||fname.replace(/\.xlsx$/i,''))+'_rempli').replace(/[\\/:*?"<>|]+/g,'-')+ext;
-async function give(){const f=pend;
- try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});msg('Fichier prêt.');return}}
- catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'){const b=el('button',{className:'p',textContent:'Enregistrer / partager '+f.name,onclick:()=>{b.remove();give()}});$('#msg').replaceChildren(b);return}}
- const a=el('a',{href:URL.createObjectURL(f),download:f.name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);msg('Fichier téléchargé.')}
-const out=(blob,name)=>{pend=new File([blob],name,{type:blob.type});return give()};
+function bar(f){let b=$('#bar');if(!b){b=el('div',{id:'bar'});document.body.append(b)}
+ b.replaceChildren(el('span',{textContent:'Fichier prêt : '+f.name}),el('button',{className:'p',textContent:'Enregistrer / partager',onclick:()=>give(f)}),el('button',{textContent:'Ouvrir',onclick:()=>window.open(URL.createObjectURL(f))}),el('button',{textContent:'✕',onclick:()=>b.remove()}))}
+async function give(f){
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+ const a=el('a',{href:URL.createObjectURL(f),download:f.name});document.body.append(a);a.click();a.remove();msg('Si rien ne s’est enregistré, touchez « Ouvrir ».')}
+const out=(blob,name)=>{bar(new File([blob],name,{type:blob.type}));return Promise.resolve()};
 $('#bexp').onclick=async()=>{
  for(const[a,z]of Object.entries(Z)){const cell=ws.getCell(a),v=vals[a];
   if(z.type==='check'){cell.value=v?'X':null;if(v){cell.alignment={horizontal:'center',vertical:'middle'};cell.font=Object.assign({},cell.font,{bold:true})}}
