@@ -135,6 +135,7 @@ async function home(){
   card.append(el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()})));
   F.filter(f=>f.tplId===t.id).sort((a,b)=>b.ts-a.ts).forEach(f=>card.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),cbtn('✕',async()=>{await del('fic',f.id);home()}))));
   h.append(card)});
+ h.append(el('p',{className:'hint',textContent:'Version 6'}));
 }
 async function addTpl(e){
  for(const f of e.target.files){try{const buf=await f.arrayBuffer(),w=new ExcelJS.Workbook();await w.xlsx.load(buf.slice(0));ws=w.worksheets[0];analyse();
@@ -192,9 +193,10 @@ $('#brst').onclick=function(){const b=this;if(b.dataset.t){clearTimeout(+b.datas
 const nom=ext=>((cur.title||fname.replace(/\.xlsx$/i,''))+'_rempli').replace(/[\\/:*?"<>|]+/g,'-')+ext;
 function bar(f){let b=$('#bar');if(!b){b=el('div',{id:'bar'});document.body.append(b)}
  b.replaceChildren(el('span',{textContent:'Fichier prêt : '+f.name}),el('button',{className:'p',textContent:'Enregistrer / partager',onclick:()=>give(f)}),el('button',{textContent:'Ouvrir',onclick:()=>window.open(URL.createObjectURL(f))}),el('button',{textContent:'✕',onclick:()=>b.remove()}))}
+const mob=/iPhone|iPad|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function give(f){
- try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
- const a=el('a',{href:URL.createObjectURL(f),download:f.name});document.body.append(a);a.click();a.remove();msg('Si rien ne s’est enregistré, touchez « Ouvrir ».')}
+ try{if(mob&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+ const a=el('a',{href:URL.createObjectURL(f),download:f.name});document.body.append(a);a.click();a.remove();msg(mob?'Si rien ne s’est enregistré, touchez « Ouvrir ».':'Fichier téléchargé : regardez dans votre dossier Téléchargements.')}
 const out=(blob,name)=>{bar(new File([blob],name,{type:blob.type}));return Promise.resolve()};
 $('#bexp').onclick=async()=>{
  for(const[a,z]of Object.entries(Z)){const cell=ws.getCell(a),v=vals[a];
@@ -222,6 +224,6 @@ $('#bpdf').onclick=async()=>{
     const cap=(i+j+1)+'. '+(p.c||'')+'  ['+new Date(p.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+']';
     pdf.setFontSize(9);pdf.text(pdf.splitTextToSize(cap,cwd).slice(0,3),x,y+mxh+4)})}await out(pdf.output('blob'),nom('.pdf'))}
  catch(x){msg('Export PDF impossible : '+x.message)}finally{box.remove()}};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=0;navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl++)location.reload()})}
 home();
 </script></body></html>
