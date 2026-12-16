@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Fiches d’auto-contrôle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Auto-contrôle"><meta name="theme-color" content="#c2410c">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#f4f4f2;--fg:#1c1c1a;--bar:#fff;--ac:#c2410c;--bd:#d6d6d0}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a18;--fg:#eee;--bar:#262624;--ac:#fb923c;--bd:#444}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:var(--bar);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+h1{font-size:17px;margin:0 auto 0 0}h2{font-size:16px;margin:0 0 8px}
+button,label.b{font:inherit;padding:10px 14px;border:1px solid var(--bd);border-radius:8px;background:var(--bar);color:var(--fg);cursor:pointer}
+button.p,label.p{background:var(--ac);border-color:var(--ac);color:#fff}button.on{outline:2px solid var(--ac)}
+button.lnk{border:0;background:none;text-align:left;flex:1;color:var(--ac);padding:10px 4px}
+#ftitle{font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;flex:1;min-width:140px;background:var(--bg);color:var(--fg)}
+#msg{padding:6px 12px;font-size:13px;opacity:.85;min-height:18px}
+main{max-width:720px;margin:0 auto;padding:12px}.hint{opacity:.75;line-height:1.5}
+.card{background:var(--bar);border:1px solid var(--bd);border-radius:10px;padding:14px;margin:14px 0}
+.row,.fic{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fic{border-top:1px solid var(--bd);margin-top:6px}.row{margin-bottom:6px}
+#wrap{overflow-x:auto;padding:8px}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;background:#fff;color:#000;font-family:Calibri,Arial,sans-serif;font-size:14.6px;margin:0 auto}
+td{padding:1px 3px;overflow:hidden;white-space:pre-wrap;word-break:break-word;box-sizing:border-box}td.z{padding:0}
+td.chk{cursor:pointer;text-align:center;font-size:20px;font-weight:700;user-select:none;-webkit-tap-highlight-color:transparent;background-image:linear-gradient(rgba(255,230,120,.35),rgba(255,230,120,.35))}
+.f{display:block;width:100%;border:0;margin:0;background:rgba(255,230,120,.35);font:inherit;color:#000;padding:2px 4px;box-sizing:border-box;resize:none;outline:none}.f:focus{background:rgba(255,220,80,.6)}
+.inl{display:inline-block;width:calc(100% - 4px);vertical-align:middle;margin-top:2px}
+body.cfg td{cursor:cell;outline:1px dashed #9ca3af;outline-offset:-1px}body.cfg td.z,body.cfg td.chk{outline:2px solid #c2410c}body.cfg .f{pointer-events:none}
+.pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:10px}.ph img{width:100%;border-radius:8px;display:block}
+.cap{width:100%;box-sizing:border-box;font:inherit;padding:8px;margin:6px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
+#phbox{max-width:720px;margin:0 auto;padding:12px}
+</style></head><body>
+<header><button id="bback" hidden>← Retour</button><h1 id="ttl">Fiches d’auto-contrôle</h1><input id="ftitle" placeholder="Nom de la fiche (ex. tronçon 3)" hidden>
+<button id="bcfg" hidden>Ajuster les zones</button><button id="bexp" class="p" hidden>Excel</button><button id="bpdf" class="p" hidden>PDF</button><button id="brst" hidden>Effacer</button></header>
+<div id="msg"></div><main id="home"></main><div id="wrap" hidden></div><div id="phbox" hidden></div>
+<script src="exceljs.min.js"></script><script src="html2canvas.min.js"></script><script src="jspdf.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),el=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const DB=new Promise((ok,ko)=>{const q=indexedDB.open('ac',1);q.onupgradeneeded=()=>{q.result.createObjectStore('tpl',{keyPath:'id'});q.result.createObjectStore('fic',{keyPath:'id'})};q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
+const rq=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+const st=async(n,m)=>(await DB).transaction(n,m||'readonly').objectStore(n);
+const all=async n=>rq((await st(n)).getAll()),put=async(n,o)=>rq((await st(n,'readwrite')).put(o)),del=async(n,id)=>rq((await st(n,'readwrite')).delete(id));
+let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null,pend=null;
+const L=n=>{let s='';while(n>0){s=String.fromCharCode(65+(n-1)%26)+s;n=Math.floor((n-1)/26)}return s};
+const A=(r,c)=>L(c)+r,n2=s=>[...s].reduce((a,h)=>a*26+h.charCodeAt(0)-64,0);
+const msg=t=>{$('#msg').textContent=t||''};
+let svt=0;const sv=z=>{if(!cur)return;if(z){tpl.Z=Z;put('tpl',tpl)}clearTimeout(svt);const c=cur,v=vals;svt=setTimeout(()=>{c.vals=v;c.ts=Date.now();put('fic',c)},300)};
+function txt(r,c){let v=ws.getCell(r,c).value;if(v==null)return'';if(typeof v==='object')v=v.richText?v.richText.map(t=>t.text).join(''):(v.result!=null?v.result:(v.text||''));return String(v).replace(/\u00a0/g,' ').trim()}
+const cw=c=>ws.getColumn(c).width||ws.properties.defaultColWidth||8.43,sp=(r,c)=>span[r+','+c]||{rs:1,cs:1};
+const free=(r,c)=>r<=R&&c<=C&&!cov[r+','+c]&&txt(r,c)==='';
+function analyse(){
+ R=ws.rowCount;C=ws.columnCount;span={};cov={};Z={};
+ const P=x=>{const k=x.match(/([A-Z]+)(\d+)/);return[+k[2],n2(k[1])]};
+ (ws.model.merges||[]).forEach(m=>{const[a,b]=m.split(':'),[r1,c1]=P(a),[r2,c2]=P(b);span[r1+','+c1]={rs:r2-r1+1,cs:c2-c1+1};for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)if(r!==r1||c!==c1)cov[r+','+c]=1});
+ const add=(r,c,rs,cs,type,x)=>{Z[A(r,c)]=Object.assign({r,c,rs,cs,type},x)};
+ const wid=(c,n)=>{let w=0;for(let i=c;i<c+n;i++)w+=cw(i)*7+5;return w};
+ let hr=0,hc=[];
+ out:for(let r=1;r<=R;r++)for(let c=1;c<C;c++)if(!cov[r+','+c]&&txt(r,c)==='OUI'&&txt(r,c+1)==='NON'){hr=r;hc=[c,c+1];if(txt(r,c+2)==='S/O')hc.push(c+2);break out}
+ if(hr)for(let r=hr+1;r<=R;r++)if(/^\d+\.\d+$/.test(txt(r,1)))hc.forEach(c=>free(r,c)&&add(r,c,1,1,'check'));
+ for(let r=1;r<=R;r++)for(let c=1;c<=C;c++){
+  if(cov[r+','+c])continue;
+  const t=txt(r,c),s=sp(r,c),nc=c+s.cs;
+  if(r!==hr&&(t==='OUI'||t==='NON')){if(free(r,nc)&&!span[r+','+nc])add(r,nc,1,1,'check');continue}
+  if(/^(AUTOCONTROLE|POINT D.ARR)/i.test(t)){if(free(r,nc)&&!Z[A(r,nc)])add(r,nc,1,1,'check');continue}
+  if(hr&&r>hr&&/^\d+$/.test(txt(r,1)))continue;
+  if(!t.endsWith(':'))continue;
+  let done=false;
+  if(free(r,nc)&&!Z[A(r,nc)]){const s2=sp(r,nc);let cs=s2.cs;
+   if(!span[r+','+nc])while(free(r,nc+cs)&&!span[r+','+(nc+cs)])cs++;
+   if(wid(nc,cs)>=50){add(r,nc,s2.rs,cs,'text');done=true}}
+  if(!done&&nc>C&&free(r+1,c)){const s3=sp(r+1,c);add(r+1,c,s3.rs,s3.cs,'text');done=true}
+  if(!done&&nc<=C&&txt(r,nc)!==''&&!/^Remarques/i.test(t))continue;
+  if(!done&&nc>C&&txt(r+1,c)!=='')continue;
+  if(!done)add(r,c,s.rs,s.cs,'text',{inline:1,label:t});
+  if(/^Remarques/i.test(t)){
+   let e=c+s.cs;while(e<=C&&free(r,e))e++;
+   const cs=e-c;let r2=r+1;
+   while(r2<=R&&Array.from({length:cs},(_,i)=>free(r2,c+i)).every(Boolean))r2++;
+   if(r2>r+1)add(r+1,c,r2-r-1,cs,'text')}
+ }
+}
+function sty(td,r,c,s){
+ const cell=ws.getCell(r,c),f=cell.font||{},fl=cell.fill,al=cell.alignment||{},st=td.style;
+ const col=o=>o&&o.argb?'#'+o.argb.slice(-6):null;
+ if(f.bold)st.fontWeight=700;if(f.italic)st.fontStyle='italic';if(f.underline)st.textDecoration='underline';
+ if(f.size)st.fontSize=(f.size*4/3)+'px';if(col(f.color))st.color=col(f.color);
+ if(fl&&fl.type==='pattern'&&fl.pattern==='solid')st.background=col(fl.fgColor)||'#e6e6e6';
+ st.textAlign=al.horizontal==='center'?'center':al.horizontal==='right'?'right':'left';
+ st.verticalAlign=al.vertical==='top'?'top':al.vertical==='bottom'?'bottom':'middle';
+ const bd=b=>b&&b.style?(/medium|thick|double/.test(b.style)?2:1)+'px solid '+(col(b.color)||'#000'):'none';
+ const rk=b=>b&&b.style?(/medium|thick|double/.test(b.style)?2:1):0,pk=(a,b)=>rk(a)>=rk(b)?a:b;
+ const bc=ws.getCell(r+s.rs-1,c).border||{},rc=ws.getCell(r,c+s.cs-1).border||{};
+ const nb=r+s.rs<=R?(ws.getCell(r+s.rs,c).border||{}).top:null,nr=c+s.cs<=C?(ws.getCell(r,c+s.cs).border||{}).left:null;
+ st.borderBottom=bd(pk(bc.bottom,nb));st.borderRight=bd(pk(rc.right,nr));
+ st.borderTop=r===1?bd(cell.border&&cell.border.top):'none';st.borderLeft=c===1?bd(cell.border&&cell.border.left):'none';
+}
+const rh=r=>(ws.getRow(r).height||15)*4/3;
+function render(){
+ const T=document.createElement('table'),cg=document.createElement('colgroup');let tw=0;
+ for(let c=1;c<=C;c++){const k=document.createElement('col'),w=Math.round(cw(c)*7+5);k.style.width=w+'px';tw+=w;cg.appendChild(k)}
+ T.appendChild(cg);T.style.width=tw+'px';
+ const vc={};
+ Object.values(Z).forEach(z=>{for(let r=z.r;r<z.r+z.rs;r++)for(let c=z.c;c<z.c+z.cs;c++)if(r!==z.r||c!==z.c)vc[r+','+c]=1});
+ for(let r=1;r<=R;r++){
+  const tr=document.createElement('tr');tr.style.height=rh(r)+'px';
+  for(let c=1;c<=C;c++){
+   if(cov[r+','+c]||vc[r+','+c])continue;
+   const a=A(r,c),z=Z[a],s=z?{rs:z.rs,cs:z.cs}:sp(r,c),td=document.createElement('td');
+   td.rowSpan=s.rs;td.colSpan=s.cs;sty(td,r,c,s);
+   let h=0;for(let i=0;i<s.rs;i++)h+=rh(r+i);
+   if(z&&z.type==='check'){
+    td.className='chk';td.textContent=vals[a]?'✕':'';
+    td.onclick=()=>{if(cfg)return;vals[a]=vals[a]?'':'X';td.textContent=vals[a]?'✕':'';sv()};
+   }else if(z){
+    const e=document.createElement(s.rs>1?'textarea':'input');e.className='f';e.value=vals[a]||'';
+    e.oninput=()=>{vals[a]=e.value;sv()};
+    if(z.inline){td.textContent=z.label+' ';e.classList.add('inl');e.style.height='calc(100% - 4px)';td.appendChild(e)}
+    else{td.className='z';e.style.height=(h-1)+'px';td.appendChild(e)}
+   }else td.textContent=txt(r,c);
+   if(cfg)td.onclick=()=>{const q=Z[a];if(!q)Z[a]={r,c,rs:s.rs,cs:s.cs,type:'text'};else if(q.type==='text'&&!q.inline)q.type='check';else delete Z[a];sv(1);render()};
+   tr.appendChild(td)}
+  T.appendChild(tr)}
+ const w=$('#wrap');w.replaceChildren(T);T.style.zoom=Math.min(1.5,(w.clientWidth-16)/tw);
+}
+function view(v){$('#home').hidden=v!=='home';$('#wrap').hidden=v!=='ed';$('#phbox').hidden=v!=='ed';['#bback','#ftitle','#bcfg','#bexp','#bpdf','#brst'].forEach(s=>$(s).hidden=v!=='ed');$('#ttl').hidden=v==='ed';msg('')}
+function cbtn(lbl,fn){let t=0;const b=el('button',{textContent:lbl});b.onclick=()=>{if(!t){t=setTimeout(()=>{t=0;b.textContent=lbl},3000);b.textContent='Confirmer ?';return}clearTimeout(t);fn()};return b}
+async function home(){
+ cur=null;view('home');const T=await all('tpl'),F=await all('fic'),h=$('#home');h.replaceChildren();
+ const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:importUI});
+ h.append(el('p',{className:'hint',textContent:'Au bureau : ajoutez vos modèles Excel. Sur site : choisissez un modèle, « Nouvelle fiche », puis remplissez. Tout fonctionne sans réseau.'}),el('div',{className:'row'},el('label',{className:'b p'},'Ajouter un modèle Excel',inp),el('button',{textContent:'Exporter',onclick:exportUI}),el('label',{className:'b'},'Importer',imp)));
+ if(!T.length)h.append(el('p',{className:'hint',textContent:'Aucun modèle pour le moment.'}));
+ T.sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>{
+  const card=el('section',{className:'card'});card.append(el('h2',{textContent:t.name.replace(/\.xlsx$/i,'')}));
+  card.append(el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()})));
+  F.filter(f=>f.tplId===t.id).sort((a,b)=>b.ts-a.ts).forEach(f=>card.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),cbtn('✕',async()=>{await del('fic',f.id);home()}))));
+  h.append(card)});
+}
+async function addTpl(e){
+ for(const f of e.target.files){try{const buf=await f.arrayBuffer(),w=new ExcelJS.Workbook();await w.xlsx.load(buf.slice(0));ws=w.worksheets[0];analyse();
+  const old=(await all('tpl')).find(t=>t.name===f.name);await put('tpl',{id:old?old.id:uid(),name:f.name,buf,Z})}catch(x){msg('Lecture impossible : '+f.name)}}
+ home()}
+const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const unb64=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
+function pick(title,d,lbl,go){
+ const h=$('#home');h.replaceChildren();msg('');const sel=new Set(),bx={};
+ d.tpl.forEach(t=>sel.add('t'+t.id));d.fic.forEach(f=>sel.add('f'+f.id));
+ const row=(k,txt,ind,on)=>{const cb=el('input',{type:'checkbox',checked:true,style:'width:22px;height:22px;flex:none'});cb.onchange=()=>{cb.checked?sel.add(k):sel.delete(k);on(cb.checked)};bx[k]=cb;return el('label',{className:'fic',style:'padding:8px 0;margin-left:'+ind+'px'},cb,el('span',{textContent:txt}))};
+ h.append(el('h2',{textContent:title}));
+ d.tpl.forEach(t=>{const card=el('section',{className:'card'}),fs=d.fic.filter(f=>f.tplId===t.id);
+  card.append(row('t'+t.id,'Modèle : '+t.name.replace(/\.xlsx$/i,''),0,on=>fs.forEach(f=>{bx['f'+f.id].checked=on;on?sel.add('f'+f.id):sel.delete('f'+f.id)})));
+  fs.forEach(f=>card.append(row('f'+f.id,(f.title||'Sans nom')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),24,on=>{if(on){bx['t'+t.id].checked=true;sel.add('t'+t.id)}})));
+  h.append(card)});
+ h.append(el('div',{className:'row'},el('button',{className:'p',textContent:lbl,onclick:()=>go([...sel].filter(k=>k[0]==='t').map(k=>k.slice(1)),[...sel].filter(k=>k[0]==='f').map(k=>k.slice(1)))}),el('button',{textContent:'Retour',onclick:home})))}
+async function exportUI(){
+ const T=await all('tpl'),F=await all('fic');if(!T.length){msg('Rien à exporter.');return}
+ pick('Exporter : cochez ce que vous voulez envoyer',{tpl:T,fic:F},'Exporter la sélection',async(ts,fs)=>{
+  const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf)})),fi=F.filter(f=>fs.includes(f.id));
+  if(!tp.length){msg('Rien de sélectionné.');return}
+  await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'application/json'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')})}
+async function importUI(e){
+ const f=e.target.files[0];e.target.value='';if(!f)return;let d;
+ try{d=JSON.parse(await f.text());if(d.app!=='ac'||!d.tpl||!d.fic)throw 0}catch(x){msg('Fichier de sauvegarde non reconnu.');return}
+ pick('Importer : cochez ce que vous voulez ajouter',d,'Importer la sélection',async(ts,fs)=>{
+  const loc=await all('tpl'),lf=await all('fic'),map={};let nt=0,kept=0,nf=0;
+  for(const t of d.tpl.filter(t=>ts.includes(t.id))){const ex=loc.find(l=>l.name===t.name);
+   if(ex){map[t.id]=ex.id;kept++}else{const id=uid();await put('tpl',Object.assign({},t,{id,buf:unb64(t.buf)}));map[t.id]=id;nt++}}
+  for(const x of d.fic.filter(x=>fs.includes(x.id)&&map[x.tplId])){await put('fic',Object.assign({},x,{id:uid(),tplId:map[x.tplId],title:(x.title||'')+(lf.some(l=>l.id===x.id)?' (copie)':'')}));nf++}
+  await home();msg(nf+' fiche(s) importée(s), '+nt+' modèle(s) ajouté(s)'+(kept?', '+kept+' modèle(s) déjà présent(s) conservé(s) sans être écrasé(s)':'')+'.')})}
+async function newFic(t){const f={id:uid(),tplId:t.id,title:'',vals:{},ts:Date.now()};await put('fic',f);edit(t,f)}
+async function edit(t,f){
+ cur=f;tpl=t;wb=new ExcelJS.Workbook();await wb.xlsx.load(t.buf.slice(0));ws=wb.worksheets[0];analyse();if(t.Z)Z=t.Z;
+ vals=f.vals||{};fname=t.name;cfg=false;document.body.classList.remove('cfg');$('#bcfg').classList.remove('on');$('#bcfg').textContent='Ajuster les zones';
+ view('ed');$('#ftitle').value=f.title;render();phr()}
+const PH=()=>cur.photos||(cur.photos=[]);
+function phr(){const b=$('#phbox');b.replaceChildren();
+ const cam=el('input',{type:'file',accept:'image/*',hidden:true,onchange:addPh}),lib=el('input',{type:'file',accept:'image/*',multiple:true,hidden:true,onchange:addPh});cam.setAttribute('capture','environment');
+ b.append(el('h2',{textContent:'Photos ('+PH().length+')'}),el('div',{className:'row'},el('label',{className:'b p'},'Prendre une photo',cam),el('label',{className:'b'},'Photothèque',lib)));
+ const g=el('div',{className:'pg'});
+ PH().forEach((p,i)=>{const d=el('div',{className:'ph'});
+  d.append(el('img',{src:p.d}),el('input',{className:'cap',placeholder:'Légende (ex. 1.5 pente, regard R12)',value:p.c||'',oninput:e=>{p.c=e.target.value;sv()}}),cbtn('Supprimer la photo',()=>{PH().splice(i,1);sv();phr()}));g.append(d)});
+ b.append(g)}
+function shrink(f){return new Promise((ok,ko)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*k),h=Math.round(im.naturalHeight*k),c=el('canvas',{width:w,height:h});c.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);ok({d:c.toDataURL('image/jpeg',.82),w,h,t:Date.now(),c:''})};im.onerror=ko;im.src=u})}
+async function addPh(e){const fs=[...e.target.files];e.target.value='';msg('Traitement de la photo…');
+ for(const f of fs){try{PH().push(await shrink(f))}catch(x){msg('Photo illisible : '+f.name)}}
+ sv();phr();if($('#msg').textContent.startsWith('Traitement'))msg('')}
+$('#ftitle').oninput=e=>{cur.title=e.target.value;sv()};
+$('#bback').onclick=home;
+$('#bcfg').onclick=()=>{cfg=!cfg;document.body.classList.toggle('cfg',cfg);$('#bcfg').classList.toggle('on',cfg);$('#bcfg').textContent=cfg?'Terminer les zones':'Ajuster les zones';msg(cfg?'Touchez une cellule : 1 appui = zone de saisie, 2 = case à cocher, 3 = rien.':'');render()};
+$('#brst').onclick=function(){const b=this;if(b.dataset.t){clearTimeout(+b.dataset.t);delete b.dataset.t;b.textContent='Effacer';vals={};sv();render();return}
+ b.textContent='Confirmer ?';b.dataset.t=setTimeout(()=>{delete b.dataset.t;b.textContent='Effacer'},3000)};
+const nom=ext=>((cur.title||fname.replace(/\.xlsx$/i,''))+'_rempli').replace(/[\\/:*?"<>|]+/g,'-')+ext;
+async function give(){const f=pend;
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});msg('Fichier prêt.');return}}
+ catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'){const b=el('button',{className:'p',textContent:'Enregistrer / partager '+f.name,onclick:()=>{b.remove();give()}});$('#msg').replaceChildren(b);return}}
+ const a=el('a',{href:URL.createObjectURL(f),download:f.name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);msg('Fichier téléchargé.')}
+const out=(blob,name)=>{pend=new File([blob],name,{type:blob.type});return give()};
+$('#bexp').onclick=async()=>{
+ for(const[a,z]of Object.entries(Z)){const cell=ws.getCell(a),v=vals[a];
+  if(z.type==='check'){cell.value=v?'X':null;if(v){cell.alignment={horizontal:'center',vertical:'middle'};cell.font=Object.assign({},cell.font,{bold:true})}}
+  else if(z.inline)cell.value=v?z.label+' '+v:z.label;
+  else{if(z.rs*z.cs>1&&!cell.isMerged)try{ws.mergeCells(z.r,z.c,z.r+z.rs-1,z.c+z.cs-1)}catch(e){}
+   cell.value=v?(/^-?(0|[1-9]\d*)([.,]\d+)?$/.test(v)?parseFloat(v.replace(',','.')):v):null;
+   cell.alignment={wrapText:true,vertical:z.rs>1?'top':'middle',horizontal:'left'}}}
+ try{const buf=await wb.xlsx.writeBuffer();await out(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),nom('.xlsx'))}catch(x){msg('Export impossible : '+x.message)}};
+$('#bpdf').onclick=async()=>{
+ msg('Création du PDF…');
+ const src=$('#wrap table'),cl=src.cloneNode(true),box=el('div'),o=src.querySelectorAll('.f');cl.style.zoom=1;
+ cl.querySelectorAll('.f').forEach((e,i)=>{const inl=e.classList.contains('inl'),d=el(inl?'span':'div',{textContent:o[i].value});d.style.cssText='white-space:pre-wrap;padding:2px 4px;'+(inl?'':'display:block;');e.replaceWith(d)});
+ cl.querySelectorAll('td.chk').forEach(td=>td.style.backgroundImage='none');
+ box.style.cssText='position:fixed;left:-99999px;top:0;background:#fff';box.append(cl);document.body.append(box);
+ try{const cv=await html2canvas(cl,{scale:2,backgroundColor:'#fff'}),pdf=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  const W=210,H=297,m=8;let w=W-2*m,h=w*cv.height/cv.width;if(h>H-2*m){h=H-2*m;w=h*cv.width/cv.height}
+  pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',(W-w)/2,m,w,h);
+  const ph=PH(),np=Math.ceil(ph.length/4),cwd=(W-30)/2,chh=(H-34)/2,mxh=chh-16;
+  for(let i=0;i<ph.length;i+=4){pdf.addPage('a4','portrait');pdf.setFontSize(10);
+   pdf.text((cur.title||fname.replace(/\.xlsx$/i,''))+' - Photos '+(i/4+1)+'/'+np,10,10);
+   ph.slice(i,i+4).forEach((p,j)=>{const x=10+(j%2)*(cwd+10),y=16+Math.floor(j/2)*(chh+5);
+    let pw=cwd,phh=pw*p.h/p.w;if(phh>mxh){phh=mxh;pw=phh*p.w/p.h}
+    pdf.addImage(p.d,'JPEG',x+(cwd-pw)/2,y,pw,phh);
+    const cap=(i+j+1)+'. '+(p.c||'')+'  ['+new Date(p.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+']';
+    pdf.setFontSize(9);pdf.text(pdf.splitTextToSize(cap,cwd).slice(0,3),x,y+mxh+4)})}await out(pdf.output('blob'),nom('.pdf'))}
+ catch(x){msg('Export PDF impossible : '+x.message)}finally{box.remove()}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+home();
+</script></body></html>
