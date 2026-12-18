@@ -135,7 +135,7 @@ async function home(){
   card.append(el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()})));
   F.filter(f=>f.tplId===t.id).sort((a,b)=>b.ts-a.ts).forEach(f=>card.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),cbtn('✕',async()=>{await del('fic',f.id);home()}))));
   h.append(card)});
- h.append(el('p',{className:'hint',textContent:'Version 7'}));
+ h.append(el('p',{className:'hint',textContent:'Version 8'}));
 }
 async function addTpl(e){
  for(const f of e.target.files){try{const buf=await f.arrayBuffer(),w=new ExcelJS.Workbook();await w.xlsx.load(buf.slice(0));ws=w.worksheets[0];analyse();
@@ -143,10 +143,10 @@ async function addTpl(e){
  home()}
 const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
 const unb64=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
-function pick(title,d,lbl,go){
+function pick(title,d,lbl,go,pre=true){
  const h=$('#home');h.replaceChildren();msg('');const sel=new Set(),bx={};
- d.tpl.forEach(t=>sel.add('t'+t.id));d.fic.forEach(f=>sel.add('f'+f.id));
- const row=(k,txt,ind,on)=>{const cb=el('input',{type:'checkbox',checked:true,style:'width:22px;height:22px;flex:none'});cb.onchange=()=>{cb.checked?sel.add(k):sel.delete(k);on(cb.checked)};bx[k]=cb;return el('label',{className:'fic',style:'padding:8px 0;margin-left:'+ind+'px'},cb,el('span',{textContent:txt}))};
+ if(pre){d.tpl.forEach(t=>sel.add('t'+t.id));d.fic.forEach(f=>sel.add('f'+f.id))}
+ const row=(k,txt,ind,on)=>{const cb=el('input',{type:'checkbox',checked:pre,style:'width:22px;height:22px;flex:none'});cb.onchange=()=>{cb.checked?sel.add(k):sel.delete(k);on(cb.checked)};bx[k]=cb;return el('label',{className:'fic',style:'padding:8px 0;margin-left:'+ind+'px'},cb,el('span',{textContent:txt}))};
  h.append(el('h2',{textContent:title}));
  d.tpl.forEach(t=>{const card=el('section',{className:'card'}),fs=d.fic.filter(f=>f.tplId===t.id);
   card.append(row('t'+t.id,'Modèle : '+t.name.replace(/\.xlsx$/i,''),0,on=>fs.forEach(f=>{bx['f'+f.id].checked=on;on?sel.add('f'+f.id):sel.delete('f'+f.id)})));
@@ -158,7 +158,7 @@ async function exportUI(){
  pick('Exporter : cochez ce que vous voulez envoyer',{tpl:T,fic:F},'Exporter la sélection',async(ts,fs)=>{
   const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf)})),fi=F.filter(f=>fs.includes(f.id));
   if(!tp.length){msg('Rien de sélectionné.');return}
-  await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'text/plain'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')})}
+  await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'text/plain'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')},false)}
 async function importUI(e){
  const f=e.target.files[0];e.target.value='';if(!f)return;let d;
  try{d=JSON.parse(await f.text());if(d.app!=='ac'||!d.tpl||!d.fic)throw 0}catch(x){msg('Fichier de sauvegarde non reconnu.');return}
