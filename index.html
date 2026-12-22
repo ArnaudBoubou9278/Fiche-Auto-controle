@@ -29,19 +29,23 @@ body.cfg td{cursor:cell;outline:1px dashed #9ca3af;outline-offset:-1px}body.cfg 
 .cap{width:100%;box-sizing:border-box;font:inherit;padding:8px;margin:6px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
 #phbox{max-width:720px;margin:0 auto;padding:12px}
 #bar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;background:var(--bar);border:2px solid var(--ac);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3)}#bar span{flex:1;min-width:140px;font-size:14px}
+select.mv,#fdos{font:inherit;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);max-width:150px}
+#sgm{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:30;display:flex;align-items:center;justify-content:center}
+.sgb{background:var(--bar);padding:14px;border-radius:12px;max-width:96vw}.sgb canvas{background:#fff;border:1px solid var(--bd);border-radius:8px;touch-action:none;display:block;margin-bottom:10px}
+td.sig{cursor:pointer;background:rgba(255,230,120,.25)}.sgph{opacity:.5;font-size:12px}
 </style></head><body>
-<header><button id="bback" hidden>← Retour</button><h1 id="ttl">Fiches d’auto-contrôle</h1><input id="ftitle" placeholder="Nom de la fiche (ex. tronçon 3)" hidden>
+<header><button id="bback" hidden>← Retour</button><h1 id="ttl">Fiches d’auto-contrôle</h1><input id="ftitle" placeholder="Nom de la fiche (ex. tronçon 3)" hidden><select id="fdos" hidden></select>
 <button id="bcfg" hidden>Ajuster les zones</button><button id="bexp" class="p" hidden>Excel</button><button id="bpdf" class="p" hidden>PDF</button><button id="brst" hidden>Effacer</button></header>
 <div id="msg"></div><main id="home"></main><div id="wrap" hidden></div><div id="phbox" hidden></div>
 <script src="exceljs.min.js"></script><script src="html2canvas.min.js"></script><script src="jspdf.umd.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),el=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const DB=new Promise((ok,ko)=>{const q=indexedDB.open('ac',1);q.onupgradeneeded=()=>{q.result.createObjectStore('tpl',{keyPath:'id'});q.result.createObjectStore('fic',{keyPath:'id'})};q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
+const DB=new Promise((ok,ko)=>{const q=indexedDB.open('ac',2);q.onupgradeneeded=()=>{['tpl','fic','dos'].forEach(n=>{if(!q.result.objectStoreNames.contains(n))q.result.createObjectStore(n,{keyPath:'id'})})};q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
 const rq=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
 const st=async(n,m)=>(await DB).transaction(n,m||'readonly').objectStore(n);
 const all=async n=>rq((await st(n)).getAll()),put=async(n,o)=>rq((await st(n,'readwrite')).put(o)),del=async(n,id)=>rq((await st(n,'readwrite')).delete(id));
-let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null;
+let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null,curDos='all',qry='';
 const L=n=>{let s='';while(n>0){s=String.fromCharCode(65+(n-1)%26)+s;n=Math.floor((n-1)/26)}return s};
 const A=(r,c)=>L(c)+r,n2=s=>[...s].reduce((a,h)=>a*26+h.charCodeAt(0)-64,0);
 const msg=t=>{$('#msg').textContent=t||''};
@@ -68,7 +72,7 @@ function analyse(){
   let done=false;
   if(free(r,nc)&&!Z[A(r,nc)]){const s2=sp(r,nc);let cs=s2.cs;
    if(!span[r+','+nc])while(free(r,nc+cs)&&!span[r+','+(nc+cs)])cs++;
-   if(wid(nc,cs)>=50){add(r,nc,s2.rs,cs,'text');done=true}}
+   if(wid(nc,cs)>=50){add(r,nc,s2.rs,cs,/^(Visa|Signature)/i.test(t)?'sign':'text');done=true}}
   if(!done&&nc>C&&free(r+1,c)){const s3=sp(r+1,c);add(r+1,c,s3.rs,s3.cs,'text');done=true}
   if(!done&&nc<=C&&txt(r,nc)!==''&&!/^Remarques/i.test(t))continue;
   if(!done&&nc>C&&txt(r+1,c)!=='')continue;
@@ -112,30 +116,48 @@ function render(){
    if(z&&z.type==='check'){
     td.className='chk';td.textContent=vals[a]?'✕':'';
     td.onclick=()=>{if(cfg)return;vals[a]=vals[a]?'':'X';td.textContent=vals[a]?'✕':'';sv()};
+   }else if(z&&z.type==='sign'){
+    td.className='z sig';
+    const dr=()=>{td.replaceChildren();if(vals[a])td.append(el('img',{src:vals[a],style:'max-width:100%;max-height:'+Math.max(10,h-4)+'px;display:block;margin:auto'}));else td.append(el('span',{className:'sgph',textContent:'✍ Signer'}))};
+    dr();td.onclick=()=>{if(cfg)return;signPad(d=>{vals[a]=d||'';sv();dr()})};
    }else if(z){
     const e=document.createElement(s.rs>1?'textarea':'input');e.className='f';e.value=vals[a]||'';
     e.oninput=()=>{vals[a]=e.value;sv()};
     if(z.inline){td.textContent=z.label+' ';e.classList.add('inl');e.style.height='calc(100% - 4px)';td.appendChild(e)}
     else{td.className='z';e.style.height=(h-1)+'px';td.appendChild(e)}
    }else td.textContent=txt(r,c);
-   if(cfg)td.onclick=()=>{const q=Z[a];if(!q)Z[a]={r,c,rs:s.rs,cs:s.cs,type:'text'};else if(q.type==='text'&&!q.inline)q.type='check';else delete Z[a];sv(1);render()};
+   if(cfg)td.onclick=()=>{const q=Z[a];if(!q)Z[a]={r,c,rs:s.rs,cs:s.cs,type:'text'};else if(q.type==='text'&&!q.inline)q.type='check';else if(q.type==='check')q.type='sign';else delete Z[a];sv(1);render()};
    tr.appendChild(td)}
   T.appendChild(tr)}
  const w=$('#wrap');w.replaceChildren(T);T.style.zoom=Math.min(1.5,(w.clientWidth-16)/tw);
 }
-function view(v){$('#home').hidden=v!=='home';$('#wrap').hidden=v!=='ed';$('#phbox').hidden=v!=='ed';['#bback','#ftitle','#bcfg','#bexp','#bpdf','#brst'].forEach(s=>$(s).hidden=v!=='ed');$('#ttl').hidden=v==='ed';msg('')}
+function view(v){$('#home').hidden=v!=='home';$('#wrap').hidden=v!=='ed';$('#phbox').hidden=v!=='ed';['#bback','#ftitle','#fdos','#bcfg','#bexp','#bpdf','#brst'].forEach(s=>$(s).hidden=v!=='ed');$('#ttl').hidden=v==='ed';msg('')}
 function cbtn(lbl,fn){let t=0;const b=el('button',{textContent:lbl});b.onclick=()=>{if(!t){t=setTimeout(()=>{t=0;b.textContent=lbl},3000);b.textContent='Confirmer ?';return}clearTimeout(t);fn()};return b}
 async function home(){
- cur=null;view('home');const T=await all('tpl'),F=await all('fic'),h=$('#home');h.replaceChildren();
+ cur=null;view('home');const T=await all('tpl'),F=await all('fic'),D=(await all('dos')).sort((a,b)=>a.name.localeCompare(b.name)),h=$('#home');h.replaceChildren();
+ if(curDos!=='all'&&curDos!=='none'&&!D.some(d=>d.id===curDos))curDos='all';
  const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',hidden:true,onchange:importUI});
- h.append(el('p',{className:'hint',textContent:'Au bureau : ajoutez vos modèles Excel. Sur site : choisissez un modèle, « Nouvelle fiche », puis remplissez. Tout fonctionne sans réseau.'}),el('div',{className:'row'},el('label',{className:'b p'},'Ajouter un modèle Excel',inp),el('button',{textContent:'Exporter',onclick:exportUI}),el('label',{className:'b'},'Importer',imp)));
+ h.append(el('p',{className:'hint',textContent:'Au bureau : ajoutez vos modèles Excel. Sur site : « Nouvelle fiche » sur un modèle, puis remplissez. Tout fonctionne sans réseau.'}),
+  el('div',{className:'row'},el('label',{className:'b p'},'Ajouter un modèle Excel',inp),el('button',{textContent:'Exporter',onclick:exportUI}),el('label',{className:'b'},'Importer',imp)));
+ h.append(el('h2',{textContent:'Modèles'}));
  if(!T.length)h.append(el('p',{className:'hint',textContent:'Aucun modèle pour le moment.'}));
- T.sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>{
-  const card=el('section',{className:'card'});card.append(el('h2',{textContent:t.name.replace(/\.xlsx$/i,'')}));
-  card.append(el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()})));
-  F.filter(f=>f.tplId===t.id).sort((a,b)=>b.ts-a.ts).forEach(f=>card.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),cbtn('✕',async()=>{await del('fic',f.id);home()}))));
-  h.append(card)});
- h.append(el('p',{className:'hint',textContent:'Version 8'}));
+ T.sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>h.append(el('section',{className:'card'},el('h2',{textContent:t.name.replace(/\.xlsx$/i,'')}),
+  el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle et ses fiches',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()}))))); 
+ h.append(el('h2',{textContent:'Fiches'}));
+ const cnt=id=>F.filter(f=>id==='all'||(id==='none'?!f.dos:f.dos===id)).length,chip=(id,l)=>el('button',{className:curDos===id?'on':'',textContent:l+' ('+cnt(id)+')',onclick:()=>{curDos=id;home()}});
+ h.append(el('div',{className:'row'},chip('all','Toutes'),chip('none','Sans dossier'),...D.map(d=>chip(d.id,d.name)),el('button',{textContent:'+ Dossier',onclick:async()=>{const n=(prompt('Nom du nouveau dossier :')||'').trim();if(!n)return;const d={id:uid(),name:n};await put('dos',d);curDos=d.id;home()}})));
+ const cd=D.find(d=>d.id===curDos);
+ if(cd)h.append(el('div',{className:'row'},el('button',{textContent:'Renommer le dossier',onclick:async()=>{const n=(prompt('Nouveau nom :',cd.name)||'').trim();if(!n)return;cd.name=n;await put('dos',cd);home()}}),
+  cbtn('Supprimer le dossier (fiches conservées)',async()=>{for(const f of F.filter(f=>f.dos===cd.id)){f.dos='';await put('fic',f)}await del('dos',cd.id);curDos='all';home()})));
+ h.append(el('input',{className:'cap',placeholder:'Rechercher une fiche…',value:qry,oninput:e=>{qry=e.target.value;lst()}}));
+ const box=el('div');h.append(box);
+ const lst=()=>{box.replaceChildren();const q=qry.trim().toLowerCase();
+  F.filter(f=>(curDos==='all'||(curDos==='none'?!f.dos:f.dos===curDos))&&(!q||(f.title||'').toLowerCase().includes(q))).sort((a,b)=>b.ts-a.ts).forEach(f=>{const t=T.find(x=>x.id===f.tplId);if(!t)return;
+   const sl=el('select',{className:'mv'},el('option',{value:'',textContent:'Sans dossier'}),...D.map(d=>el('option',{value:d.id,textContent:d.name})));sl.value=f.dos||'';
+   sl.onchange=async()=>{f.dos=sl.value;await put('fic',f);home()};
+   box.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+t.name.replace(/\.xlsx$/i,'')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),sl,cbtn('✕',async()=>{await del('fic',f.id);home()})))});
+  if(!box.children.length)box.append(el('p',{className:'hint',textContent:'Aucune fiche ici.'}))};
+ lst();h.append(el('p',{className:'hint',textContent:'Version 9'}));
 }
 async function addTpl(e){
  for(const f of e.target.files){try{const buf=await f.arrayBuffer(),w=new ExcelJS.Workbook();await w.xlsx.load(buf.slice(0));ws=w.worksheets[0];analyse();
@@ -154,25 +176,44 @@ function pick(title,d,lbl,go,pre=true){
   h.append(card)});
  h.append(el('div',{className:'row'},el('button',{className:'p',textContent:lbl,onclick:()=>go([...sel].filter(k=>k[0]==='t').map(k=>k.slice(1)),[...sel].filter(k=>k[0]==='f').map(k=>k.slice(1)))}),el('button',{textContent:'Retour',onclick:home})))}
 async function exportUI(){
- const T=await all('tpl'),F=await all('fic');if(!T.length){msg('Rien à exporter.');return}
+ const T=await all('tpl'),F=await all('fic'),D=await all('dos');if(!T.length){msg('Rien à exporter.');return}
  pick('Exporter : cochez ce que vous voulez envoyer',{tpl:T,fic:F},'Exporter la sélection',async(ts,fs)=>{
-  const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf)})),fi=F.filter(f=>fs.includes(f.id));
+  const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf)})),fi=F.filter(f=>fs.includes(f.id)).map(f=>Object.assign({},f,{dosName:(D.find(d=>d.id===f.dos)||{}).name||''}));
   if(!tp.length){msg('Rien de sélectionné.');return}
   await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'text/plain'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')},false)}
 async function importUI(e){
  const f=e.target.files[0];e.target.value='';if(!f)return;let d;
  try{d=JSON.parse(await f.text());if(d.app!=='ac'||!d.tpl||!d.fic)throw 0}catch(x){msg('Fichier de sauvegarde non reconnu.');return}
  pick('Importer : cochez ce que vous voulez ajouter',d,'Importer la sélection',async(ts,fs)=>{
-  const loc=await all('tpl'),lf=await all('fic'),map={};let nt=0,kept=0,nf=0;
+  const loc=await all('tpl'),lf=await all('fic'),locD=await all('dos'),map={};let nt=0,kept=0,nf=0;
   for(const t of d.tpl.filter(t=>ts.includes(t.id))){const ex=loc.find(l=>l.name===t.name);
    if(ex){map[t.id]=ex.id;kept++}else{const id=uid();await put('tpl',Object.assign({},t,{id,buf:unb64(t.buf)}));map[t.id]=id;nt++}}
-  for(const x of d.fic.filter(x=>fs.includes(x.id)&&map[x.tplId])){await put('fic',Object.assign({},x,{id:uid(),tplId:map[x.tplId],title:(x.title||'')+(lf.some(l=>l.id===x.id)?' (copie)':'')}));nf++}
+  for(const x of d.fic.filter(x=>fs.includes(x.id)&&map[x.tplId])){let di='';if(x.dosName){let dd=locD.find(l=>l.name===x.dosName);if(!dd){dd={id:uid(),name:x.dosName};await put('dos',dd);locD.push(dd)}di=dd.id}
+  await put('fic',Object.assign({},x,{id:uid(),dos:di,tplId:map[x.tplId],title:(x.title||'')+(lf.some(l=>l.id===x.id)?' (copie)':'')}));nf++}
   await home();msg(nf+' fiche(s) importée(s), '+nt+' modèle(s) ajouté(s)'+(kept?', '+kept+' modèle(s) déjà présent(s) conservé(s) sans être écrasé(s)':'')+'.')})}
-async function newFic(t){const f={id:uid(),tplId:t.id,title:'',vals:{},ts:Date.now()};await put('fic',f);edit(t,f)}
+function signPad(cb){
+ const ov=el('div',{id:'sgm'}),box=el('div',{className:'sgb'}),cv=el('canvas'),dpr=2;
+ const W=Math.min(innerWidth-40,720),H=Math.max(140,Math.round(Math.min(W*.42,innerHeight-230)));
+ cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+ const g=cv.getContext('2d');g.scale(dpr,dpr);g.lineWidth=2.6;g.lineCap=g.lineJoin='round';g.strokeStyle='#111';let dn=false;
+ const pt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ cv.onpointerdown=e=>{dn=true;cv.setPointerCapture(e.pointerId);const[x,y]=pt(e);g.beginPath();g.moveTo(x,y);g.lineTo(x+.01,y);g.stroke();g.beginPath();g.moveTo(x,y);e.preventDefault()};
+ cv.onpointermove=e=>{if(!dn)return;const[x,y]=pt(e);g.lineTo(x,y);g.stroke();g.beginPath();g.moveTo(x,y)};
+ cv.onpointerup=cv.onpointercancel=()=>{dn=false};
+ box.append(el('p',{className:'hint',textContent:'Signez avec le doigt ou le stylet. « Valider » sans rien tracer efface la signature.'}),cv,
+  el('div',{className:'row'},el('button',{className:'p',textContent:'Valider',onclick:()=>{const d=crop(cv);ov.remove();cb(d)}}),el('button',{textContent:'Effacer',onclick:()=>g.clearRect(0,0,W,H)}),el('button',{textContent:'Annuler',onclick:()=>ov.remove()})));
+ ov.append(box);document.body.append(ov)}
+function crop(cv){const g=cv.getContext('2d'),w=cv.width,h=cv.height,d=g.getImageData(0,0,w,h).data;let x1=w,y1=h,x2=-1,y2=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>10){if(x<x1)x1=x;if(x>x2)x2=x;if(y<y1)y1=y;if(y>y2)y2=y}
+ if(x2<0)return'';const p=8,sx=Math.max(0,x1-p),sy=Math.max(0,y1-p),sw=Math.min(w,x2+p)-sx,sh=Math.min(h,y2+p)-sy,c=el('canvas',{width:sw,height:sh});
+ c.getContext('2d').drawImage(cv,sx,sy,sw,sh,0,0,sw,sh);return c.toDataURL('image/png')}
+async function newFic(t){const f={id:uid(),tplId:t.id,title:'',vals:{},ts:Date.now(),dos:curDos!=='all'&&curDos!=='none'?curDos:''};await put('fic',f);edit(t,f)}
 async function edit(t,f){
  cur=f;tpl=t;wb=new ExcelJS.Workbook();await wb.xlsx.load(t.buf.slice(0));ws=wb.worksheets[0];analyse();if(t.Z)Z=t.Z;
  vals=f.vals||{};fname=t.name;cfg=false;document.body.classList.remove('cfg');$('#bcfg').classList.remove('on');$('#bcfg').textContent='Ajuster les zones';
- view('ed');$('#ftitle').value=f.title;render();phr()}
+ view('ed');$('#ftitle').value=f.title;
+ {const D=await all('dos'),sl=$('#fdos');sl.replaceChildren(el('option',{value:'',textContent:'Sans dossier'}),...D.map(d=>el('option',{value:d.id,textContent:d.name})));sl.value=f.dos||'';sl.onchange=()=>{cur.dos=sl.value;sv()}}
+ render();phr()}
 const PH=()=>cur.photos||(cur.photos=[]);
 function phr(){const b=$('#phbox');b.replaceChildren();
  const cam=el('input',{type:'file',accept:'image/*',hidden:true,onchange:addPh}),lib=el('input',{type:'file',accept:'image/*',multiple:true,hidden:true,onchange:addPh});cam.setAttribute('capture','environment');
@@ -187,7 +228,7 @@ async function addPh(e){const fs=[...e.target.files];e.target.value='';msg('Trai
  sv();phr();if($('#msg').textContent.startsWith('Traitement'))msg('')}
 $('#ftitle').oninput=e=>{cur.title=e.target.value;sv()};
 $('#bback').onclick=home;
-$('#bcfg').onclick=()=>{cfg=!cfg;document.body.classList.toggle('cfg',cfg);$('#bcfg').classList.toggle('on',cfg);$('#bcfg').textContent=cfg?'Terminer les zones':'Ajuster les zones';msg(cfg?'Touchez une cellule : 1 appui = zone de saisie, 2 = case à cocher, 3 = rien.':'');render()};
+$('#bcfg').onclick=()=>{cfg=!cfg;document.body.classList.toggle('cfg',cfg);$('#bcfg').classList.toggle('on',cfg);$('#bcfg').textContent=cfg?'Terminer les zones':'Ajuster les zones';msg(cfg?'Touchez une cellule : 1 appui = zone de saisie, 2 = case à cocher, 3 = signature, 4 = rien.':'');render()};
 $('#brst').onclick=function(){const b=this;if(b.dataset.t){clearTimeout(+b.dataset.t);delete b.dataset.t;b.textContent='Effacer';vals={};sv();render();return}
  b.textContent='Confirmer ?';b.dataset.t=setTimeout(()=>{delete b.dataset.t;b.textContent='Effacer'},3000)};
 const nom=ext=>((cur.title||fname.replace(/\.xlsx$/i,''))+'_rempli').replace(/[\\/:*?"<>|]+/g,'-')+ext;
@@ -200,6 +241,10 @@ async function give(f){
 const out=(blob,name)=>{bar(new File([blob],name,{type:blob.type}));return Promise.resolve()};
 $('#bexp').onclick=async()=>{
  for(const[a,z]of Object.entries(Z)){const cell=ws.getCell(a),v=vals[a];
+  if(z.type==='sign'){cell.value=null;if(z.rs*z.cs>1&&!cell.isMerged)try{ws.mergeCells(z.r,z.c,z.r+z.rs-1,z.c+z.cs-1)}catch(e){}
+   if(v){const im=new Image();await new Promise(ok=>{im.onload=ok;im.src=v});let zw=0,zh=0;for(let i=0;i<z.cs;i++)zw+=cw(z.c+i)*7+5;for(let i=0;i<z.rs;i++)zh+=rh(z.r+i);
+    const k=Math.min((zw-6)/im.naturalWidth,(zh-4)/im.naturalHeight,1),id=wb.addImage({base64:v,extension:'png'});
+    ws.addImage(id,{tl:{col:z.c-1+.03,row:z.r-1+.05},ext:{width:im.naturalWidth*k,height:im.naturalHeight*k}})}continue}
   if(z.type==='check'){cell.value=v?'X':null;if(v){cell.alignment={horizontal:'center',vertical:'middle'};cell.font=Object.assign({},cell.font,{bold:true})}}
   else if(z.inline)cell.value=v?z.label+' '+v:z.label;
   else{if(z.rs*z.cs>1&&!cell.isMerged)try{ws.mergeCells(z.r,z.c,z.r+z.rs-1,z.c+z.cs-1)}catch(e){}
@@ -210,7 +255,7 @@ $('#bpdf').onclick=async()=>{
  msg('Création du PDF…');
  const src=$('#wrap table'),cl=src.cloneNode(true),box=el('div'),o=src.querySelectorAll('.f');cl.style.zoom=1;
  cl.querySelectorAll('.f').forEach((e,i)=>{const inl=e.classList.contains('inl'),d=el(inl?'span':'div',{textContent:o[i].value});d.style.cssText='white-space:pre-wrap;padding:2px 4px;'+(inl?'':'display:block;');e.replaceWith(d)});
- cl.querySelectorAll('td.chk').forEach(td=>td.style.backgroundImage='none');
+ cl.querySelectorAll('td.chk').forEach(td=>td.style.backgroundImage='none');cl.querySelectorAll('.sgph').forEach(e=>e.remove());cl.querySelectorAll('td.sig').forEach(td=>td.style.background='none');
  box.style.cssText='position:fixed;left:-99999px;top:0;background:#fff';box.append(cl);document.body.append(box);
  try{const cv=await html2canvas(cl,{scale:2,backgroundColor:'#fff'}),pdf=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
   const W=210,H=297,m=8;let w=W-2*m,h=w*cv.height/cv.width;if(h>H-2*m){h=H-2*m;w=h*cv.width/cv.height}
