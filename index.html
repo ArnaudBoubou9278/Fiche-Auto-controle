@@ -45,7 +45,7 @@ const DB=new Promise((ok,ko)=>{const q=indexedDB.open('ac',2);q.onupgradeneeded=
 const rq=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
 const st=async(n,m)=>(await DB).transaction(n,m||'readonly').objectStore(n);
 const all=async n=>rq((await st(n)).getAll()),put=async(n,o)=>rq((await st(n,'readwrite')).put(o)),del=async(n,id)=>rq((await st(n,'readwrite')).delete(id));
-let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null,curDos='all',qry='';
+let wb,ws,Z={},vals={},cfg=false,fname='',R=0,C=18,span={},cov={},cur=null,tpl=null,ST={fic:{dos:'all',q:''},tpl:{dos:'all',q:''}};
 const L=n=>{let s='';while(n>0){s=String.fromCharCode(65+(n-1)%26)+s;n=Math.floor((n-1)/26)}return s};
 const A=(r,c)=>L(c)+r,n2=s=>[...s].reduce((a,h)=>a*26+h.charCodeAt(0)-64,0);
 const msg=t=>{$('#msg').textContent=t||''};
@@ -133,35 +133,41 @@ function render(){
 }
 function view(v){$('#home').hidden=v!=='home';$('#wrap').hidden=v!=='ed';$('#phbox').hidden=v!=='ed';['#bback','#ftitle','#fdos','#bcfg','#bexp','#bpdf','#brst'].forEach(s=>$(s).hidden=v!=='ed');$('#ttl').hidden=v==='ed';msg('')}
 function cbtn(lbl,fn){let t=0;const b=el('button',{textContent:lbl});b.onclick=()=>{if(!t){t=setTimeout(()=>{t=0;b.textContent=lbl},3000);b.textContent='Confirmer ?';return}clearTimeout(t);fn()};return b}
+function browse(h,kind,items,D0,row){
+ const S=ST[kind],D=D0.filter(d=>(d.kind||'fic')===kind).sort((a,b)=>a.name.localeCompare(b.name)),fem=kind==='fic';
+ if(S.dos!=='all'&&S.dos!=='none'&&!D.some(d=>d.id===S.dos))S.dos='all';
+ const cnt=id=>items.filter(f=>id==='all'||(id==='none'?!f.dos:f.dos===id)).length,chip=(id,l)=>el('button',{className:S.dos===id?'on':'',textContent:l+' ('+cnt(id)+')',onclick:()=>{S.dos=id;home()}});
+ h.append(el('div',{className:'row'},chip('all',fem?'Toutes':'Tous'),chip('none','Sans dossier'),...D.map(d=>chip(d.id,d.name)),
+  el('button',{textContent:'+ Dossier',onclick:async()=>{const n=(prompt('Nom du nouveau dossier :')||'').trim();if(!n)return;const d={id:uid(),name:n,kind};await put('dos',d);S.dos=d.id;home()}})));
+ const cd=D.find(d=>d.id===S.dos);
+ if(cd)h.append(el('div',{className:'row'},el('button',{textContent:'Renommer le dossier',onclick:async()=>{const n=(prompt('Nouveau nom :',cd.name)||'').trim();if(!n)return;cd.name=n;await put('dos',cd);home()}}),
+  cbtn('Supprimer le dossier ('+(fem?'fiches':'modèles')+' conservé'+(fem?'e':'')+'s)',async()=>{for(const f of items.filter(f=>f.dos===cd.id)){f.dos='';await put(kind,f)}await del('dos',cd.id);S.dos='all';home()})));
+ h.append(el('input',{className:'cap',placeholder:fem?'Rechercher une fiche…':'Rechercher un modèle…',value:S.q,oninput:e=>{S.q=e.target.value;lst()}}));
+ const box=el('div');h.append(box);
+ const lab=f=>fem?(f.title||''):f.name,srt=fem?(a,b)=>b.ts-a.ts:(a,b)=>a.name.localeCompare(b.name);
+ const lst=()=>{box.replaceChildren();const q=S.q.trim().toLowerCase();
+  items.filter(f=>(S.dos==='all'||(S.dos==='none'?!f.dos:f.dos===S.dos))&&(!q||lab(f).toLowerCase().includes(q))).sort(srt).forEach(f=>{
+   const sl=el('select',{className:'mv'},el('option',{value:'',textContent:'Sans dossier'}),...D.map(d=>el('option',{value:d.id,textContent:d.name})));sl.value=f.dos||'';
+   sl.onchange=async()=>{f.dos=sl.value;await put(kind,f);home()};row(box,f,sl)});
+  if(!box.children.length)box.append(el('p',{className:'hint',textContent:'Rien ici pour le moment.'}))};
+ lst()}
 async function home(){
- cur=null;view('home');const T=await all('tpl'),F=await all('fic'),D=(await all('dos')).sort((a,b)=>a.name.localeCompare(b.name)),h=$('#home');h.replaceChildren();
- if(curDos!=='all'&&curDos!=='none'&&!D.some(d=>d.id===curDos))curDos='all';
+ cur=null;view('home');const T=await all('tpl'),F=await all('fic'),D=await all('dos'),h=$('#home');h.replaceChildren();
  const inp=el('input',{type:'file',accept:'.xlsx',multiple:true,hidden:true,onchange:addTpl}),imp=el('input',{type:'file',hidden:true,onchange:importUI});
  h.append(el('p',{className:'hint',textContent:'Au bureau : ajoutez vos modèles Excel. Sur site : « Nouvelle fiche » sur un modèle, puis remplissez. Tout fonctionne sans réseau.'}),
   el('div',{className:'row'},el('label',{className:'b p'},'Ajouter un modèle Excel',inp),el('button',{textContent:'Exporter',onclick:exportUI}),el('label',{className:'b'},'Importer',imp)));
  h.append(el('h2',{textContent:'Modèles'}));
  if(!T.length)h.append(el('p',{className:'hint',textContent:'Aucun modèle pour le moment.'}));
- T.sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>h.append(el('section',{className:'card'},el('h2',{textContent:t.name.replace(/\.xlsx$/i,'')}),
-  el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),cbtn('Supprimer le modèle et ses fiches',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()}))))); 
+ else browse(h,'tpl',T,D,(box,t,sl)=>box.append(el('section',{className:'card'},el('h2',{textContent:t.name.replace(/\.xlsx$/i,'')}),
+  el('div',{className:'row'},el('button',{className:'p',textContent:'Nouvelle fiche',onclick:()=>newFic(t)}),sl,cbtn('Supprimer le modèle et ses fiches',async()=>{await del('tpl',t.id);for(const f of F.filter(f=>f.tplId===t.id))await del('fic',f.id);home()})))));
  h.append(el('h2',{textContent:'Fiches'}));
- const cnt=id=>F.filter(f=>id==='all'||(id==='none'?!f.dos:f.dos===id)).length,chip=(id,l)=>el('button',{className:curDos===id?'on':'',textContent:l+' ('+cnt(id)+')',onclick:()=>{curDos=id;home()}});
- h.append(el('div',{className:'row'},chip('all','Toutes'),chip('none','Sans dossier'),...D.map(d=>chip(d.id,d.name)),el('button',{textContent:'+ Dossier',onclick:async()=>{const n=(prompt('Nom du nouveau dossier :')||'').trim();if(!n)return;const d={id:uid(),name:n};await put('dos',d);curDos=d.id;home()}})));
- const cd=D.find(d=>d.id===curDos);
- if(cd)h.append(el('div',{className:'row'},el('button',{textContent:'Renommer le dossier',onclick:async()=>{const n=(prompt('Nouveau nom :',cd.name)||'').trim();if(!n)return;cd.name=n;await put('dos',cd);home()}}),
-  cbtn('Supprimer le dossier (fiches conservées)',async()=>{for(const f of F.filter(f=>f.dos===cd.id)){f.dos='';await put('fic',f)}await del('dos',cd.id);curDos='all';home()})));
- h.append(el('input',{className:'cap',placeholder:'Rechercher une fiche…',value:qry,oninput:e=>{qry=e.target.value;lst()}}));
- const box=el('div');h.append(box);
- const lst=()=>{box.replaceChildren();const q=qry.trim().toLowerCase();
-  F.filter(f=>(curDos==='all'||(curDos==='none'?!f.dos:f.dos===curDos))&&(!q||(f.title||'').toLowerCase().includes(q))).sort((a,b)=>b.ts-a.ts).forEach(f=>{const t=T.find(x=>x.id===f.tplId);if(!t)return;
-   const sl=el('select',{className:'mv'},el('option',{value:'',textContent:'Sans dossier'}),...D.map(d=>el('option',{value:d.id,textContent:d.name})));sl.value=f.dos||'';
-   sl.onchange=async()=>{f.dos=sl.value;await put('fic',f);home()};
-   box.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+t.name.replace(/\.xlsx$/i,'')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),sl,cbtn('✕',async()=>{await del('fic',f.id);home()})))});
-  if(!box.children.length)box.append(el('p',{className:'hint',textContent:'Aucune fiche ici.'}))};
- lst();h.append(el('p',{className:'hint',textContent:'Version 9'}));
+ browse(h,'fic',F,D,(box,f,sl)=>{const t=T.find(x=>x.id===f.tplId);if(!t)return;
+  box.append(el('div',{className:'fic'},el('button',{className:'lnk',textContent:(f.title||'Sans nom')+' — '+t.name.replace(/\.xlsx$/i,'')+' — '+new Date(f.ts).toLocaleDateString('fr-FR'),onclick:()=>edit(t,f)}),sl,cbtn('✕',async()=>{await del('fic',f.id);home()})))});
+ h.append(el('p',{className:'hint',textContent:'Version 10'}));
 }
 async function addTpl(e){
  for(const f of e.target.files){try{const buf=await f.arrayBuffer(),w=new ExcelJS.Workbook();await w.xlsx.load(buf.slice(0));ws=w.worksheets[0];analyse();
-  const old=(await all('tpl')).find(t=>t.name===f.name);await put('tpl',{id:old?old.id:uid(),name:f.name,buf,Z})}catch(x){msg('Lecture impossible : '+f.name)}}
+  const old=(await all('tpl')).find(t=>t.name===f.name);const dd=ST.tpl.dos;await put('tpl',{id:old?old.id:uid(),name:f.name,buf,Z,dos:old?old.dos||'':(dd!=='all'&&dd!=='none'?dd:'')})}catch(x){msg('Lecture impossible : '+f.name)}}
  home()}
 const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
 const unb64=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
@@ -178,7 +184,7 @@ function pick(title,d,lbl,go,pre=true){
 async function exportUI(){
  const T=await all('tpl'),F=await all('fic'),D=await all('dos');if(!T.length){msg('Rien à exporter.');return}
  pick('Exporter : cochez ce que vous voulez envoyer',{tpl:T,fic:F},'Exporter la sélection',async(ts,fs)=>{
-  const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf)})),fi=F.filter(f=>fs.includes(f.id)).map(f=>Object.assign({},f,{dosName:(D.find(d=>d.id===f.dos)||{}).name||''}));
+  const tp=T.filter(t=>ts.includes(t.id)).map(t=>Object.assign({},t,{buf:b64(t.buf),dosName:(D.find(d=>d.id===t.dos)||{}).name||''})),fi=F.filter(f=>fs.includes(f.id)).map(f=>Object.assign({},f,{dosName:(D.find(d=>d.id===f.dos)||{}).name||''}));
   if(!tp.length){msg('Rien de sélectionné.');return}
   await out(new Blob([JSON.stringify({app:'ac',v:1,tpl:tp,fic:fi})],{type:'text/plain'}),'bibliotheque-ac-'+new Date().toISOString().slice(0,10)+'.json')},false)}
 async function importUI(e){
@@ -187,8 +193,9 @@ async function importUI(e){
  pick('Importer : cochez ce que vous voulez ajouter',d,'Importer la sélection',async(ts,fs)=>{
   const loc=await all('tpl'),lf=await all('fic'),locD=await all('dos'),map={};let nt=0,kept=0,nf=0;
   for(const t of d.tpl.filter(t=>ts.includes(t.id))){const ex=loc.find(l=>l.name===t.name);
-   if(ex){map[t.id]=ex.id;kept++}else{const id=uid();await put('tpl',Object.assign({},t,{id,buf:unb64(t.buf)}));map[t.id]=id;nt++}}
-  for(const x of d.fic.filter(x=>fs.includes(x.id)&&map[x.tplId])){let di='';if(x.dosName){let dd=locD.find(l=>l.name===x.dosName);if(!dd){dd={id:uid(),name:x.dosName};await put('dos',dd);locD.push(dd)}di=dd.id}
+   if(ex){map[t.id]=ex.id;kept++}else{const id=uid();let dt='';if(t.dosName){let dd=locD.find(l=>l.name===t.dosName&&l.kind==='tpl');if(!dd){dd={id:uid(),name:t.dosName,kind:'tpl'};await put('dos',dd);locD.push(dd)}dt=dd.id}
+   await put('tpl',Object.assign({},t,{id,dos:dt,buf:unb64(t.buf)}));map[t.id]=id;nt++}}
+  for(const x of d.fic.filter(x=>fs.includes(x.id)&&map[x.tplId])){let di='';if(x.dosName){let dd=locD.find(l=>l.name===x.dosName&&(l.kind||'fic')==='fic');if(!dd){dd={id:uid(),name:x.dosName,kind:'fic'};await put('dos',dd);locD.push(dd)}di=dd.id}
   await put('fic',Object.assign({},x,{id:uid(),dos:di,tplId:map[x.tplId],title:(x.title||'')+(lf.some(l=>l.id===x.id)?' (copie)':'')}));nf++}
   await home();msg(nf+' fiche(s) importée(s), '+nt+' modèle(s) ajouté(s)'+(kept?', '+kept+' modèle(s) déjà présent(s) conservé(s) sans être écrasé(s)':'')+'.')})}
 function signPad(cb){
@@ -207,7 +214,7 @@ function crop(cv){const g=cv.getContext('2d'),w=cv.width,h=cv.height,d=g.getImag
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>10){if(x<x1)x1=x;if(x>x2)x2=x;if(y<y1)y1=y;if(y>y2)y2=y}
  if(x2<0)return'';const p=8,sx=Math.max(0,x1-p),sy=Math.max(0,y1-p),sw=Math.min(w,x2+p)-sx,sh=Math.min(h,y2+p)-sy,c=el('canvas',{width:sw,height:sh});
  c.getContext('2d').drawImage(cv,sx,sy,sw,sh,0,0,sw,sh);return c.toDataURL('image/png')}
-async function newFic(t){const f={id:uid(),tplId:t.id,title:'',vals:{},ts:Date.now(),dos:curDos!=='all'&&curDos!=='none'?curDos:''};await put('fic',f);edit(t,f)}
+async function newFic(t){const f={id:uid(),tplId:t.id,title:'',vals:{},ts:Date.now(),dos:ST.fic.dos!=='all'&&ST.fic.dos!=='none'?ST.fic.dos:''};await put('fic',f);edit(t,f)}
 async function edit(t,f){
  cur=f;tpl=t;wb=new ExcelJS.Workbook();await wb.xlsx.load(t.buf.slice(0));ws=wb.worksheets[0];analyse();if(t.Z)Z=t.Z;
  vals=f.vals||{};fname=t.name;cfg=false;document.body.classList.remove('cfg');$('#bcfg').classList.remove('on');$('#bcfg').textContent='Ajuster les zones';
